@@ -103,7 +103,9 @@ private fun SeguiCarte(requestedWatch: Long, onRequestHandled: () -> Unit) {
             },
         )
         current == Screen.Add -> AddScreen(
-            catalog = remember(savedToken) { Catalog(CardTraderApi(savedToken)) },
+            catalog = remember(savedToken) { Catalog(CardTraderApi(savedToken), CardIndex.get(context)) },
+            lastGame = remember { settings.lastGame },
+            onGame = { settings.lastGame = it },
             onClose = { screen = Screen.Home },
             onAdd = { watch ->
                 screen = Screen.Home

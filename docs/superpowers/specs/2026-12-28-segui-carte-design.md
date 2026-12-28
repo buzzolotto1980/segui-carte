@@ -7,7 +7,7 @@
 - **B. Sito + app per il widget.** Più regolare e visibile dal computer, ma richiede server, password e Telegram.
 
 ## Comportamento concordato
-- Aggiunta: gioco → edizione → carta → lingua, solo CT Zero, condizione minima, foil, soglia.
+- Aggiunta: ricerca per nome in tutte le edizioni, scelta della versione dalle immagini (o gioco → edizione → carta) → lingua, solo CT Zero, condizione minima, foil, soglia.
 - Prezzo seguito: offerta più bassa che rispetta le scelte. Controllo ogni ora circa.
 - Notifica Android quando il prezzo cambia di almeno la soglia (5%, modificabile per carta) rispetto all'ultimo avviso, o al primo prezzo visto.
 - Nessuna offerta: "non disponibile", mai un calo di prezzo.

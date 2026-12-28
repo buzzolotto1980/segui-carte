@@ -17,6 +17,11 @@ class Settings(context: Context) {
         get() = prefs.getString("token", null)
         set(value) = prefs.edit { putString("token", value) }
 
+    /** Ultimo gioco scelto, da riproporre alla prossima ricerca. */
+    var lastGame: Game?
+        get() = prefs.getString("gameName", null)?.let { Game(prefs.getLong("gameId", 0), it) }
+        set(value) = prefs.edit { putLong("gameId", value?.id ?: 0).putString("gameName", value?.name) }
+
     var lastSuccess: Long?
         get() = prefs.getLong("lastSuccess", 0).takeIf { it > 0 }
         set(value) = prefs.edit { putLong("lastSuccess", value ?: 0) }

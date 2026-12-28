@@ -125,13 +125,16 @@ class ScreensTest {
         }
         server.start()
         val added = mutableListOf<Watch>()
-        val catalog = Catalog(CardTraderApi("t", server.url("").toString().trimEnd('/')))
-        show { AddScreen(catalog, {}, added::add) }
+        val catalog = Catalog(CardTraderApi("t", server.url("").toString().trimEnd('/')), CardIndex.inMemory(rule.activity))
+        var lastGame: Game? = null
+        show { AddScreen(catalog, null, { lastGame = it }, {}, added::add) }
         fun pick(text: String) {
             rule.waitUntil(10_000) { rule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText(text).performClick()
         }
         pick("Magic")
+        assertEquals(Game(1, "Magic"), lastGame)
+        pick("Per edizione")
         rule.waitUntil(10_000) { rule.onAllNodes(hasText("Prima Edizione")).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Altro gioco").assertDoesNotExist()
         pick("Prima Edizione")
@@ -151,6 +154,57 @@ class ScreensTest {
             ),
             added.single(),
         )
+        server.shutdown()
+    }
+
+    @Test fun `ricerca diretta con le immagini delle edizioni`() {
+        val server = MockWebServer()
+        val base by lazy { server.url("").toString().trimEnd('/') }
+        fun picture(color: Int) = okio.Buffer().apply {
+            Bitmap.createBitmap(180, 251, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+                .compress(Bitmap.CompressFormat.PNG, 100, outputStream())
+        }
+        fun card(id: Int, name: String) = """{"id":$id,"name":"$name","version":null,"fixed_properties":{"collector_number":"$id"},
+            "image_url":"$base/uploads/preview_$id.png","editable_properties":[{"name":"mtg_language","possible_values":["en","it"]}]}"""
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path!!
+                return when {
+                    path == "/expansions" -> MockResponse().setBody(
+                        (1..3).joinToString(",", "[", "]") { """{"id":$it,"game_id":1,"code":"e$it","name":"Edizione $it"}""" })
+                    path.startsWith("/blueprints/export") -> {
+                        val id = path.last().digitToInt()
+                        MockResponse().setBody("[${card(id, "Drago Élite")},${card(id + 10, "Foresta $id")}]")
+                    }
+                    "/uploads/" in path -> MockResponse().setHeader("Content-Type", "image/png")
+                        .setBody(picture(listOf(0xFF3B6E8F, 0xFF8F3B4E, 0xFF4E8F3B)[path.filter(Char::isDigit).toInt() % 3].toInt()))
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+        val added = mutableListOf<Watch>()
+        val catalog = Catalog(CardTraderApi("t", base), CardIndex.inMemory(rule.activity))
+        show { AddScreen(catalog, Game(1, "Magic"), {}, {}, added::add) }
+        fun await(text: String) =
+            rule.waitUntil(10_000) { rule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasSetTextAction()).performTextInput("elite dra")
+        await("3 versioni")
+        rule.onNodeWithText("Foresta 1").assertDoesNotExist()
+        Thread.sleep(500)
+        save("ricerca")
+        rule.onNodeWithText("Drago Élite").performClick()
+        await("Edizione 2")
+        Thread.sleep(500)
+        save("edizioni")
+        val images = generateSequence { server.takeRequest(0, java.util.concurrent.TimeUnit.SECONDS)?.path }.filter { "show_" in it }
+        assertEquals(setOf("/uploads/show_1.png", "/uploads/show_2.png", "/uploads/show_3.png"), images.toSet())
+        rule.onNodeWithText("Edizione 2").performClick()
+        await("Segui questa carta")
+        Thread.sleep(300)
+        save("opzioni-immagine")
+        rule.onNodeWithText("Segui questa carta").performScrollTo().performClick()
+        assertEquals(listOf(2L, "Drago Élite", "Edizione 2", "it"), added.single().let { listOf(it.blueprintId, it.name, it.expansion, it.language) })
         server.shutdown()
     }
 

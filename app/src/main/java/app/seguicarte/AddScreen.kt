@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -28,19 +29,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.Normalizer
 import java.util.Locale
 
 val THRESHOLDS = listOf(1, 3, 5, 10, 15, 25)
 
 /** Catalogo CardTrader; l'elenco delle edizioni è unico per tutti i giochi e si scarica una volta. */
-class Catalog(private val api: CardTraderApi) {
+class Catalog(private val api: CardTraderApi, private val index: CardIndex) {
     private var expansions: List<Expansion>? = null
 
     suspend fun games() = io { api.games() }
@@ -48,49 +51,90 @@ class Catalog(private val api: CardTraderApi) {
         (expansions ?: io { api.expansions() }.also { expansions = it }).filter { it.gameId == gameId }
     suspend fun blueprints(expansionId: Long) = io { api.blueprints(expansionId) }
 
+    suspend fun updateIndex(gameId: Long, onProgress: (Int, Int) -> Unit) =
+        index.update(gameId, api, System.currentTimeMillis(), onProgress)
+    suspend fun search(gameId: Long, query: String) = index.search(gameId, query)
+    suspend fun editions(gameId: Long, name: String) = index.editions(gameId, name)
+
+    /** L'indice non contiene lingue e finiture: si leggono dall'edizione quando la carta è scelta. */
+    suspend fun blueprint(edition: Edition): Blueprint =
+        blueprints(edition.expansion.id).firstOrNull { it.id == edition.blueprintId }
+            ?: throw ApiException("Questa carta non è più nel catalogo di CardTrader")
+
     private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 }
 
 @Composable
-fun AddScreen(catalog: Catalog, onClose: () -> Unit, onAdd: (Watch) -> Unit) {
-    var game by remember { mutableStateOf<Game?>(null) }
+fun AddScreen(catalog: Catalog, lastGame: Game?, onGame: (Game) -> Unit, onClose: () -> Unit, onAdd: (Watch) -> Unit) {
+    var game by remember { mutableStateOf(lastGame) }
+    var choosingGame by remember { mutableStateOf(lastGame == null) }
+    var query by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf<String?>(null) }
+    var browsing by remember { mutableStateOf(false) }
     var expansion by remember { mutableStateOf<Expansion?>(null) }
     var blueprint by remember { mutableStateOf<Blueprint?>(null) }
-    val back = {
+    var opening by remember { mutableStateOf<Job?>(null) }
+    var openError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val (status, retry) = rememberIndexStatus(game, catalog::updateIndex)
+
+    fun back() {
+        opening?.cancel()
+        opening = null
+        openError = null
         when {
-            blueprint != null -> blueprint = null
+            blueprint != null -> { blueprint = null; if (!browsing) expansion = null }
             expansion != null -> expansion = null
-            game != null -> game = null
+            browsing -> browsing = false
+            name != null -> name = null
+            choosingGame && game != null -> choosingGame = false
             else -> onClose()
         }
     }
-    BackHandler(onBack = back)
+    BackHandler(onBack = ::back)
 
     val chosenGame = game
+    val chosenName = name
     val chosenExpansion = expansion
     val chosenBlueprint = blueprint
     when {
-        chosenGame == null -> Picker("Scegli il gioco", "games", back, { catalog.games() }, { it.name }) { game = it }
-        chosenExpansion == null -> Picker(
-            "Scegli l'edizione", chosenGame.id, back, { catalog.expansions(chosenGame.id) },
+        chosenGame == null || choosingGame -> Picker("Scegli il gioco", "games", ::back, { catalog.games() }, { it.name }) {
+            game = it
+            choosingGame = false
+            onGame(it)
+        }
+        chosenBlueprint != null && chosenExpansion != null -> OptionsScreen(chosenBlueprint, chosenExpansion, ::back, onAdd)
+        browsing && chosenExpansion == null -> Picker(
+            "Scegli l'edizione", chosenGame.id, ::back, { catalog.expansions(chosenGame.id) },
             { it.name }, { it.code.uppercase() },
         ) { expansion = it }
-        chosenBlueprint == null -> Picker(
-            "Scegli la carta", chosenExpansion.id, back, { catalog.blueprints(chosenExpansion.id) },
-            { it.name }, { listOfNotNull(it.version, it.number?.let { n -> "n. $n" }).joinToString(" · ") },
+        browsing && chosenExpansion != null -> Picker(
+            "Scegli la carta", chosenExpansion.id, ::back, { catalog.blueprints(chosenExpansion.id) },
+            { it.name }, { listOfNotNull(it.version, it.number?.let { n -> "n. $n" }).joinToString(" · ") }, { it.image },
         ) { blueprint = it }
-        else -> OptionsScreen(chosenBlueprint, chosenExpansion, back, onAdd)
+        chosenName != null -> EditionsScreen(
+            chosenName, { catalog.editions(chosenGame.id, chosenName) }, opening != null, openError, ::back,
+        ) { edition ->
+            opening = scope.launch {
+                openError = failure {
+                    blueprint = catalog.blueprint(edition)
+                    expansion = edition.expansion
+                }
+                opening = null
+            }
+        }
+        else -> SearchScreen(
+            chosenGame, query, { query = it }, status, retry, { catalog.search(chosenGame.id, it) }, ::back,
+            onChangeGame = { choosingGame = true }, onBrowse = { browsing = true }, onPick = { name = it },
+        )
     }
 }
-
-/** Ignora maiuscole e accenti: "Aether" non deve richiedere la grafia esatta. */
-private fun String.searchable() =
-    Normalizer.normalize(lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
 
 @Composable
 fun <T> Picker(
     title: String, key: Any, onBack: () -> Unit, load: suspend () -> List<T>,
-    label: (T) -> String, detail: (T) -> String = { "" }, onPick: (T) -> Unit,
+    label: (T) -> String, detail: (T) -> String = { "" },
+    image: ((T) -> String?)? = null, onPick: (T) -> Unit,
 ) = Page(title, onBack) { padding ->
     var entries by remember(key) { mutableStateOf<List<T>?>(null) }
     var error by remember(key) { mutableStateOf<String?>(null) }
@@ -124,9 +168,16 @@ fun <T> Picker(
                 if (shown.isEmpty()) Muted("Nessun risultato", Modifier.padding(16.dp))
                 LazyColumn(Modifier.fillMaxSize()) {
                     items(shown) { entry ->
-                        Column(Modifier.fillMaxWidth().clickable { onPick(entry) }.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                            Text(label(entry))
-                            detail(entry).takeIf { it.isNotBlank() }?.let { Muted(it) }
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onPick(entry) }
+                                .padding(horizontal = 16.dp, vertical = if (image == null) 14.dp else 8.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            if (image != null) CardImage(image(entry), Modifier.width(44.dp))
+                            Column {
+                                Text(label(entry))
+                                detail(entry).takeIf { it.isNotBlank() }?.let { Muted(it) }
+                            }
                         }
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     }
@@ -155,7 +206,13 @@ fun OptionsScreen(blueprint: Blueprint, expansion: Expansion, onBack: () -> Unit
             Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Muted(listOfNotNull(expansion.name, blueprint.version, blueprint.number?.let { "n. $it" }).joinToString(" · "))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                CardImage(blueprint.image?.let(::largeImage), Modifier.width(110.dp))
+                Column {
+                    Text(expansion.name, style = MaterialTheme.typography.titleMedium)
+                    Muted(listOfNotNull(blueprint.version, blueprint.number?.let { "n. $it" }).joinToString(" · "))
+                }
+            }
             if (blueprint.languages.isNotEmpty()) {
                 Choice("Lingua", listOf(null) + blueprint.languages, language, { it?.let(::languageName) ?: "Qualsiasi" }) { language = it }
             }

@@ -22,6 +22,7 @@ data class Blueprint(
     val hasFoil: Boolean,
     /** true se la finitura è un campo `*_foil`, l'unico per cui l'API offre un filtro. */
     val apiFoil: Boolean,
+    val image: String? = null,
 )
 
 class ApiException(message: String, val unauthorized: Boolean = false) : IOException(message)
@@ -74,6 +75,8 @@ class CardTraderApi(
             hasCondition = "condition" in names,
             hasFoil = names.any(::isFoilProperty),
             apiFoil = names.any { it.endsWith("_foil") },
+            // Le carte senza foto hanno un'immagine segnaposto del sito.
+            image = json.text("image_url")?.takeIf { "/uploads/" in it },
         )
     }
 

@@ -11,8 +11,8 @@ android {
         applicationId = "app.seguicarte"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
     buildFeatures { compose = true }
     // La chiave di firma resta fuori dal repository: si indica con variabili d'ambiente.
@@ -46,6 +46,9 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.12.4")
     implementation("androidx.work:work-runtime-ktx:2.11.2")
+
+    implementation("io.coil-kt.coil3:coil-compose:3.4.0")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.4.0")
 
     testImplementation(bom)
     testImplementation("junit:junit:4.13.2")
