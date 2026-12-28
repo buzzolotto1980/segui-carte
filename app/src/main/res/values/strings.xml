@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Segui Carte</string>
+    <string name="widget_name">Riassunto prezzi</string>
+    <string name="widget_description">Le carte seguite con le variazioni di prezzo maggiori</string>
+    <string name="refresh">Aggiorna i prezzi</string>
+</resources>

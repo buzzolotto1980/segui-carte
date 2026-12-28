@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="surface">#FFFFFF</color>
+    <color name="ink">#191919</color>
+    <color name="ink_muted">#666666</color>
+    <color name="up">#DC3C3D</color>
+    <color name="down">#257DE0</color>
+    <color name="launcher_background">#17324D</color>
+</resources>
