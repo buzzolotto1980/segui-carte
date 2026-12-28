@@ -105,7 +105,7 @@ fun SearchScreen(
 /** Tutte le stampe di una carta con la loro immagine. */
 @Composable
 fun EditionsScreen(
-    name: String, load: suspend () -> List<Edition>, opening: Boolean, error: String?,
+    name: String, load: suspend () -> List<Edition>, quote: suspend (Long) -> Quote, opening: Boolean, error: String?,
     onBack: () -> Unit, onPick: (Edition) -> Unit,
 ) = Page(name, onBack) { padding ->
     val editions by produceState<List<Edition>?>(null, name) { value = load() }
@@ -136,8 +136,30 @@ fun EditionsScreen(
                     Text(edition.expansion.name, Modifier.padding(top = 6.dp), fontWeight = FontWeight.Medium)
                     val details = listOfNotNull(edition.version, edition.number?.let { "n. $it" }).joinToString(" · ")
                     if (details.isNotEmpty()) Muted(details)
+                    QuoteLabel(edition.blueprintId, quote)
                 }
             }
+        }
+    }
+}
+
+/** Prezzo minimo e minimo CT Zero. Si carica solo per le carte su cui ci si ferma scorrendo. */
+@Composable
+fun QuoteLabel(blueprintId: Long, load: suspend (Long) -> Quote) {
+    var quote by remember(blueprintId) { mutableStateOf<Quote?>(null) }
+    var failed by remember(blueprintId) { mutableStateOf(false) }
+    LaunchedEffect(blueprintId) {
+        delay(250)
+        failed = failure { quote = load(blueprintId) } != null
+    }
+    val shown = quote
+    when {
+        failed -> Muted("Prezzo non caricato")
+        shown == null -> Muted("Prezzo…")
+        shown.lowest == null -> Muted("Nessuna offerta")
+        else -> {
+            Text("da ${shown.lowest.format()}", fontWeight = FontWeight.Bold)
+            Muted(shown.zero?.let { "CT Zero da ${it.format()}" } ?: "Non su CT Zero")
         }
     }
 }

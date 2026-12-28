@@ -37,7 +37,10 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import java.util.Locale
 
 val THRESHOLDS = listOf(1, 3, 5, 10, 15, 25)
@@ -55,6 +58,14 @@ class Catalog(private val api: CardTraderApi, private val index: CardIndex) {
         index.update(gameId, api, System.currentTimeMillis(), onProgress)
     suspend fun search(gameId: Long, query: String) = index.search(gameId, query)
     suspend fun editions(gameId: Long, name: String) = index.editions(gameId, name)
+
+    private val quotes = ConcurrentHashMap<Long, Quote>()
+    private val quoteSlots = Semaphore(4)
+
+    /** Prezzi attuali di una versione, conservati finché la schermata di aggiunta è aperta. */
+    suspend fun quote(blueprintId: Long): Quote = quotes[blueprintId] ?: quoteSlots.withPermit {
+        io { quote(api.offers(blueprintId)) }.also { quotes[blueprintId] = it }
+    }
 
     /** L'indice non contiene lingue e finiture: si leggono dall'edizione quando la carta è scelta. */
     suspend fun blueprint(edition: Edition): Blueprint =
@@ -110,10 +121,10 @@ fun AddScreen(catalog: Catalog, lastGame: Game?, onGame: (Game) -> Unit, onClose
         ) { expansion = it }
         browsing && chosenExpansion != null -> Picker(
             "Scegli la carta", chosenExpansion.id, ::back, { catalog.blueprints(chosenExpansion.id) },
-            { it.name }, { listOfNotNull(it.version, it.number?.let { n -> "n. $n" }).joinToString(" · ") }, { it.image },
+            { it.name }, { listOfNotNull(it.version, it.number?.let { n -> "n. $n" }).joinToString(" · ") }, { it.image }, { QuoteLabel(it.id, catalog::quote) },
         ) { blueprint = it }
         chosenName != null -> EditionsScreen(
-            chosenName, { catalog.editions(chosenGame.id, chosenName) }, opening != null, openError, ::back,
+            chosenName, { catalog.editions(chosenGame.id, chosenName) }, catalog::quote, opening != null, openError, ::back,
         ) { edition ->
             opening = scope.launch {
                 openError = failure {
@@ -134,7 +145,7 @@ fun AddScreen(catalog: Catalog, lastGame: Game?, onGame: (Game) -> Unit, onClose
 fun <T> Picker(
     title: String, key: Any, onBack: () -> Unit, load: suspend () -> List<T>,
     label: (T) -> String, detail: (T) -> String = { "" },
-    image: ((T) -> String?)? = null, onPick: (T) -> Unit,
+    image: ((T) -> String?)? = null, footer: @Composable (T) -> Unit = {}, onPick: (T) -> Unit,
 ) = Page(title, onBack) { padding ->
     var entries by remember(key) { mutableStateOf<List<T>?>(null) }
     var error by remember(key) { mutableStateOf<String?>(null) }
@@ -177,6 +188,7 @@ fun <T> Picker(
                             Column {
                                 Text(label(entry))
                                 detail(entry).takeIf { it.isNotBlank() }?.let { Muted(it) }
+                                footer(entry)
                             }
                         }
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))

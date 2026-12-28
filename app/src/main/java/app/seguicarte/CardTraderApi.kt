@@ -48,15 +48,19 @@ class CardTraderApi(
         get("/blueprints/export", "expansion_id" to "$expansionId").asList("array").objects().map(::blueprint)
             .sortedBy { it.name.lowercase() }
 
-    fun offers(watch: Watch): List<Offer> {
-        val params = buildList {
-            add("blueprint_id" to "${watch.blueprintId}")
+    fun offers(watch: Watch): List<Offer> = offers(
+        watch.blueprintId,
+        buildList {
             watch.language?.let { add("language" to it) }
             if (watch.apiFoil && watch.foil == Foil.ONLY) add("foil" to "true")
-        }
+        },
+    )
+
+    fun offers(blueprintId: Long, filters: List<Pair<String, String>> = emptyList()): List<Offer> {
+        val params = listOf("blueprint_id" to "$blueprintId") + filters
         // Risposta: { "<id carta>": [offerte] }. Senza offerte può essere un oggetto o una lista vuoti.
         val root = get("/marketplace/products", *params.toTypedArray()) as? JSONObject ?: return emptyList()
-        return root.optJSONArray("${watch.blueprintId}")?.objects().orEmpty().map(::offer)
+        return root.optJSONArray("$blueprintId")?.objects().orEmpty().map(::offer)
     }
 
     private fun blueprint(json: JSONObject): Blueprint {

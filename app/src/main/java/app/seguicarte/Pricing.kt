@@ -89,6 +89,14 @@ fun cheapest(offers: List<Offer>, watch: Watch): Price? = offers
     .minByOrNull { it.price.cents }
     ?.price
 
+/** Prezzi più bassi di una versione, in qualsiasi lingua e condizione; null se non ci sono offerte. */
+data class Quote(val lowest: Price?, val zero: Price?)
+
+fun quote(offers: List<Offer>): Quote {
+    val usable = offers.filter { !it.excluded }
+    return Quote(usable.minByOrNull { it.price.cents }?.price, usable.filter { it.zero }.minByOrNull { it.price.cents }?.price)
+}
+
 private fun meetsCondition(condition: String?, minimum: String?): Boolean {
     if (minimum == null) return true
     val rank = CONDITIONS.indexOf(condition)

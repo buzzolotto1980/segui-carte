@@ -88,6 +88,12 @@ class PricingTest {
         assertEquals(listOf("giu", "su", "ferma", "assente"), summary.movers.map { it.watch.name })
     }
 
+    @Test fun `prezzi di una versione`() {
+        val offers = listOf(offer(50, excluded = true), offer(200), offer(120, zero = false, language = "en", condition = "Poor"))
+        assertEquals(Quote(eur(120), eur(200)), quote(offers))
+        assertEquals(Quote(null, null), quote(emptyList()))
+    }
+
     @Test fun `formati`() {
         assertEquals("€ 1.234,50", eur(123450).format())
         assertEquals("▼ −18%", formatPercent(-18.0))

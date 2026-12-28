@@ -176,6 +176,10 @@ class ScreensTest {
                         val id = path.last().digitToInt()
                         MockResponse().setBody("[${card(id, "Drago Élite")},${card(id + 10, "Foresta $id")}]")
                     }
+                    path == "/marketplace/products?blueprint_id=1" -> MockResponse().setBody("""{"1":[
+                        {"price":{"cents":120,"currency":"EUR"},"properties_hash":{"condition":"Poor"},"user":{"can_sell_via_hub":false}},
+                        {"price":{"cents":150,"currency":"EUR"},"properties_hash":{"condition":"Near Mint"},"user":{"can_sell_via_hub":true}}]}""")
+                    path == "/marketplace/products?blueprint_id=2" -> MockResponse().setBody("""{"2":[]}""")
                     "/uploads/" in path -> MockResponse().setHeader("Content-Type", "image/png")
                         .setBody(picture(listOf(0xFF3B6E8F, 0xFF8F3B4E, 0xFF4E8F3B)[path.filter(Char::isDigit).toInt() % 3].toInt()))
                     else -> MockResponse().setResponseCode(404)
@@ -195,6 +199,10 @@ class ScreensTest {
         save("ricerca")
         rule.onNodeWithText("Drago Élite").performClick()
         await("Edizione 2")
+        await("da € 1,20")
+        rule.onNodeWithText("CT Zero da € 1,50").assertExists()
+        await("Nessuna offerta")
+        await("Prezzo non caricato")
         Thread.sleep(500)
         save("edizioni")
         val images = generateSequence { server.takeRequest(0, java.util.concurrent.TimeUnit.SECONDS)?.path }.filter { "show_" in it }
