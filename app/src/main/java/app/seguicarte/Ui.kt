@@ -329,39 +329,59 @@ private fun WatchRow(view: WatchView, onClick: () -> Unit) = Row(
 fun TokenScreen(
     replacing: Boolean, onBack: () -> Unit, onBatterySettings: () -> Unit,
     verify: suspend (String) -> Unit, onSaved: (String) -> Unit,
+    onOpenSite: () -> Unit, clipboard: () -> String?,
 ) = Page(title = if (replacing) "Impostazioni" else "Segui Carte", onBack = onBack.takeIf { replacing }) { padding ->
     var value by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    fun save(text: String) {
+        // Un token copiato può contenere spazi o a capo, non ammessi nell'intestazione HTTP.
+        val token = text.filterNot(Char::isWhitespace)
+        scope.launch {
+            busy = true
+            error = failure { verify(token); onSaved(token) }
+            busy = false
+        }
+    }
+    fun paste() {
+        val token = tokenIn(clipboard())
+        if (token == null) {
+            error = "Il testo copiato non è un codice CardTrader. Copialo dal sito e riprova."
+        } else {
+            value = token
+            save(token)
+        }
+    }
     Column(
         Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(if (replacing) "Sostituisci il codice CardTrader" else "Collega CardTrader", style = MaterialTheme.typography.headlineMedium)
         Text(
-            "Sul sito di CardTrader apri le impostazioni del profilo, copia il codice di accesso API (token) e incollalo qui. " +
-                "Resta su questo telefono e viene inviato solo a CardTrader.",
+            "Accedi al sito di CardTrader, apri le impostazioni del profilo e copia il codice di accesso API (token). " +
+                "Poi torna qui e incollalo.",
         )
+        OutlinedButton(onOpenSite, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(12.dp)) {
+            Text("Apri CardTrader")
+        }
+        Button(
+            ::paste, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !busy, shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            ),
+        ) { Text(if (busy) "Verifica…" else "Incolla il codice") }
         OutlinedTextField(
             value, { value = it; error = null }, Modifier.fillMaxWidth(),
             label = { Text("Codice di accesso") }, singleLine = true, isError = error != null,
             visualTransformation = PasswordVisualTransformation(),
             supportingText = error?.let { { Text(it) } }, shape = RoundedCornerShape(12.dp),
         )
-        Button(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(12.dp),
-            enabled = value.isNotBlank() && !busy,
-            onClick = {
-                // Un token copiato può contenere spazi o a capo, non ammessi nell'intestazione HTTP.
-                val token = value.filterNot(Char::isWhitespace)
-                scope.launch {
-                    busy = true
-                    error = failure { verify(token); onSaved(token) }
-                    busy = false
-                }
-            },
-        ) { Text(if (busy) "Verifica…" else "Verifica e salva") }
+        // Per chi scrive il codice a mano o riprova dopo un errore.
+        if (value.isNotBlank()) Button(
+            { save(value) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = !busy, shape = RoundedCornerShape(12.dp),
+        ) { Text("Verifica e salva") }
+        Muted("Il codice resta su questo telefono e viene inviato solo a CardTrader.")
         if (replacing) {
             HorizontalDivider()
             Text("Controlli in ritardo?", style = MaterialTheme.typography.titleMedium)
@@ -370,6 +390,10 @@ fun TokenScreen(
         }
     }
 }
+
+/** Il token contenuto nel testo copiato, o null se è altro: gli appunti non vanno inviati a CardTrader. */
+fun tokenIn(text: String?): String? = text?.trim()?.removePrefix("Bearer ")?.filterNot(Char::isWhitespace)
+    ?.takeIf { Regex("""eyJ[\w-]+\.[\w-]+\.[\w-]+""").matches(it) }
 
 /** Esegue [block] e restituisce il messaggio d'errore da mostrare, o null se è riuscito. */
 suspend fun failure(block: suspend () -> Unit): String? = try {

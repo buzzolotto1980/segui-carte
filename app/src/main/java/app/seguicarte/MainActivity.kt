@@ -1,6 +1,7 @@
 package app.seguicarte
 
 import android.Manifest
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -111,6 +112,11 @@ private fun SeguiCarte(requestedWatch: Long, onRequestHandled: () -> Unit) {
                 token = it
                 screen = Screen.Home
                 PriceWorker.runNow(context, queue = true)
+            },
+            onOpenSite = { context.open(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.cardtrader.com"))) },
+            clipboard = {
+                context.getSystemService(ClipboardManager::class.java).primaryClip
+                    ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
             },
         )
         current == Screen.Add -> AddScreen(

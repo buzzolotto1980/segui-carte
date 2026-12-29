@@ -29,6 +29,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -86,7 +87,7 @@ class ScreensTest {
     @Test fun `primo avvio con codice rifiutato e poi corretto`() {
         val saved = mutableListOf<String>()
         show {
-            TokenScreen(false, {}, {}, { if (it != "giusto") throw ApiException("rifiutato", true) }, saved::add)
+            TokenScreen(false, {}, {}, { if (it != "giusto") throw ApiException("rifiutato", true) }, saved::add, {}, { null })
         }
         val field = rule.onNode(hasSetTextAction())
         field.performTextInput("sbagliato")
@@ -94,6 +95,25 @@ class ScreensTest {
         rule.onNodeWithText("rifiutato").assertExists()
         assertEquals(emptyList<String>(), saved)
         save("codice")
+    }
+
+    @Test fun `incolla verifica e salva solo un vero codice`() {
+        var copied: String? = "un messaggio privato"
+        val sent = mutableListOf<String>()
+        val saved = mutableListOf<String>()
+        var opened = false
+        show { TokenScreen(false, {}, {}, { sent.add(it) }, saved::add, { opened = true }, { copied }) }
+        save("codice-vuoto")
+        rule.onNodeWithText("Apri CardTrader").performClick()
+        assertTrue(opened)
+        rule.onNodeWithText("Incolla il codice").performClick()
+        rule.onNodeWithText("Il testo copiato non è un codice", substring = true).assertExists()
+        assertEquals(emptyList<String>(), sent)
+        copied = " Bearer eyJhbGci.eyJ_a-b.c1-_\n"
+        rule.onNodeWithText("Incolla il codice").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("eyJhbGci.eyJ_a-b.c1-_"), sent)
+        assertEquals(sent, saved)
     }
 
     @Test fun `grafico anche con un solo prezzo`() {
