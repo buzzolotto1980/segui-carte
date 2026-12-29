@@ -1,5 +1,9 @@
 package app.seguicarte
 
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.click
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
@@ -90,6 +94,23 @@ class ScreensTest {
         rule.onNodeWithText("rifiutato").assertExists()
         assertEquals(emptyList<String>(), saved)
         save("codice")
+    }
+
+    @Test fun `grafico anche con un solo prezzo`() {
+        show { DetailScreen(views[0], listOf(HistoryPoint(now - 2 * day, eur(410))), now, {}, {}, {}, {}) }
+        rule.onNodeWithText("Nessun cambiamento finora: € 4,10").assertExists()
+        save("dettaglio-un-prezzo")
+    }
+
+    @Test @Config(qualifiers = "it-w393dp-h800dp-night-xhdpi") fun `il grafico dice il prezzo nel punto toccato`() {
+        val history = listOf(HistoryPoint(now - 10 * day, eur(500)), HistoryPoint(now - 5 * day, null), HistoryPoint(now - 2 * day, eur(410)))
+        show { DetailScreen(views[0], history, now, {}, {}, {}, {}) }
+        val chart = rule.onNodeWithContentDescription("Grafico del prezzo", substring = true)
+        chart.performTouchInput { click(percentOffset(0.6f, 0.5f)) }
+        rule.onNodeWithText("  non disponibile", substring = true).assertExists()
+        chart.performTouchInput { swipe(percentOffset(0.6f, 0.5f), percentOffset(0.2f, 0.5f)) }
+        rule.onNodeWithText("  € 5,00", substring = true).assertExists()
+        save("dettaglio-tocco")
     }
 
     @Test fun `dettaglio`() {
