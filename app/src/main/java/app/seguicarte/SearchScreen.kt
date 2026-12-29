@@ -18,10 +18,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,7 +34,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
@@ -59,13 +59,10 @@ fun SearchScreen(
         value = search(query)
     }
     Column(Modifier.padding(padding).fillMaxSize()) {
-        OutlinedTextField(
-            query, onQuery, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            label = { Text("Nome della carta in inglese") }, singleLine = true,
-        )
+        SearchField(query, onQuery, "Nome in inglese", Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = onChangeGame) { Text("Gioco: ${game.name}") }
-            TextButton(onClick = onBrowse) { Text("Per edizione") }
+            TextButton(onClick = onBrowse) { Text("Sfoglia per edizione") }
         }
         if (status.running) Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
             LinearProgressIndicator({ status.done.toFloat() / status.total }, Modifier.fillMaxWidth())
@@ -90,13 +87,12 @@ fun SearchScreen(
                     Modifier.fillMaxWidth().clickable { onPick(card.name) }.padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    CardImage(card.image, Modifier.width(44.dp))
+                    CardImage(card.image, Modifier.width(48.dp))
                     Column {
-                        Text(card.name)
+                        Text(card.name, style = MaterialTheme.typography.titleSmall)
                         Muted(if (card.editions == 1) "1 versione" else "${card.editions} versioni")
                     }
                 }
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             }
         }
     }
@@ -121,20 +117,22 @@ fun EditionsScreen(
     Column(Modifier.padding(padding).fillMaxSize()) {
         error?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error) }
         if (opening) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (all.size > 8) OutlinedTextField(
-            filter, { filter = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            label = { Text("Filtra tra ${all.size} versioni") }, singleLine = true,
+        if (all.size > 8) SearchField(
+            filter, { filter = it }, "Filtra tra ${all.size} versioni", Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
         )
         if (editions != null && shown.isEmpty()) Muted("Nessun risultato", Modifier.padding(16.dp))
         LazyVerticalGrid(
             GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             items(shown, key = { it.blueprintId }) { edition ->
                 Column(Modifier.clickable(enabled = !opening) { onPick(edition) }) {
                     CardImage(edition.image?.let(::largeImage), Modifier.fillMaxWidth())
-                    Text(edition.expansion.name, Modifier.padding(top = 6.dp), fontWeight = FontWeight.Medium)
-                    val details = listOfNotNull(edition.version, edition.number?.let { "n. $it" }).joinToString(" · ")
+                    Text(
+                        edition.expansion.name, Modifier.padding(top = 8.dp),
+                        style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                    val details = listOfNotNull(edition.version, edition.number?.let { "n. $it" }).joinToString(", ")
                     if (details.isNotEmpty()) Muted(details)
                     QuoteLabel(edition.blueprintId, quote)
                 }
@@ -158,8 +156,10 @@ fun QuoteLabel(blueprintId: Long, load: suspend (Long) -> Quote) {
         shown == null -> Muted("Prezzo…")
         shown.lowest == null -> Muted("Nessuna offerta")
         else -> {
-            Text("da ${shown.lowest.format()}", fontWeight = FontWeight.Bold)
-            Muted(shown.zero?.let { "CT Zero da ${it.format()}" } ?: "Non su CT Zero")
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("da ${shown.lowest.format()}", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleMedium)
+                if (shown.zero == null) Muted("Non su CT Zero") else Tag("CT Zero da ${shown.zero.format()}", strong = true)
+            }
         }
     }
 }
@@ -167,15 +167,18 @@ fun QuoteLabel(blueprintId: Long, load: suspend (Long) -> Quote) {
 /** L'anteprima è larga 180 pixel, la versione "show" 488. */
 fun largeImage(preview: String) = preview.replace("/preview_", "/show_")
 
+/** Senza foto mostra il nome, come il retro di una bustina etichettata. */
 @Composable
-fun CardImage(url: String?, modifier: Modifier = Modifier) = Box(
-    modifier.aspectRatio(180f / 251f).clip(RoundedCornerShape(5.dp))
+fun CardImage(url: String?, modifier: Modifier = Modifier, name: String = "") = Box(
+    modifier.aspectRatio(180f / 251f).clip(RoundedCornerShape(5))
         .background(MaterialTheme.colorScheme.surfaceContainerHighest),
     contentAlignment = Alignment.Center,
 ) {
     var failed by remember(url) { mutableStateOf(false) }
-    if (url == null || failed) Muted("—")
-    else AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, onError = { failed = true })
+    if (url.isNullOrEmpty() || failed) Text(
+        name, Modifier.padding(6.dp).clearAndSetSemantics {}, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis,
+    ) else AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, onError = { failed = true })
 }
 
 /** Tiene aggiornato l'elenco locale finché la schermata di aggiunta è aperta. */

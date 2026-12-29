@@ -42,7 +42,7 @@ class SummaryWidget : AppWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "app.seguicarte.REFRESH"
-        private const val HEADER_DP = 52
+        private const val HEADER_DP = 56
         private const val ROW_DP = 40
         private const val MAX_ROWS = 10
 

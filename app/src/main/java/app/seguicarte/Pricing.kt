@@ -43,7 +43,18 @@ data class Watch(
     /** Prezzo dell'ultimo avviso, o il primo visto: da qui si misura la soglia. */
     val base: Price? = null,
     val checkedAt: Long? = null,
+    /** Indirizzo dell'anteprima; null se non ancora cercata, vuoto se la carta non ha foto. */
+    val image: String? = null,
 ) {
+    /** I filtri scelti, dal più importante, da mostrare come etichette. */
+    fun filterTags(): List<String> = listOfNotNull(
+        "CT Zero".takeIf { zeroOnly },
+        language?.uppercase(),
+        minCondition?.let { if (it == CONDITIONS.first()) it else "da $it" },
+        "Foil".takeIf { foil == Foil.ONLY },
+        "Non foil".takeIf { foil == Foil.NONE },
+    )
+
     fun filtersLabel(): String = listOfNotNull(
         expansion,
         language?.uppercase(),

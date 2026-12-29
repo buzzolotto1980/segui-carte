@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="surface">#FFFFFF</color>
-    <color name="ink">#191919</color>
-    <color name="ink_muted">#666666</color>
+    <color name="ink">#14211F</color>
+    <color name="ink_muted">#55655F</color>
     <color name="up">#DC3C3D</color>
     <color name="down">#257DE0</color>
-    <color name="launcher_background">#17324D</color>
+    <color name="launcher_background">#12403F</color>
+    <color name="felt">#12403F</color>
+    <color name="felt_muted">#A9C9C3</color>
 </resources>

@@ -25,3 +25,5 @@ Servono JDK 17+ e Android SDK 36 (`ANDROID_HOME`).
 Gli aggiornamenti devono usare la stessa chiave, altrimenti Android chiede di disinstallare l'app e si perde la lista.
 
 Il codice di accesso CardTrader e la chiave di firma non vanno mai caricati qui: il repository è pubblico.
+
+Carattere: Barlow Semi Condensed, licenza SIL OFL (`docs/licenses/Barlow-OFL.txt`).

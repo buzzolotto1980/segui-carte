@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="surface">#191919</color>
-    <color name="ink">#EFEFEF</color>
-    <color name="ink_muted">#9C9C9C</color>
+    <color name="surface">#152220</color>
+    <color name="ink">#E8EFEC</color>
+    <color name="ink_muted">#9DB0A9</color>
     <color name="up">#EB6263</color>
     <color name="down">#338CED</color>
 </resources>

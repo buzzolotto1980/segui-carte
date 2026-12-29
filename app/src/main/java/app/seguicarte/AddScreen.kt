@@ -1,9 +1,11 @@
 package app.seguicarte
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -14,16 +16,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,15 +35,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
-import java.util.Locale
 
 val THRESHOLDS = listOf(1, 3, 5, 10, 15, 25)
 
@@ -121,7 +124,7 @@ fun AddScreen(catalog: Catalog, lastGame: Game?, onGame: (Game) -> Unit, onClose
         ) { expansion = it }
         browsing && chosenExpansion != null -> Picker(
             "Scegli la carta", chosenExpansion.id, ::back, { catalog.blueprints(chosenExpansion.id) },
-            { it.name }, { listOfNotNull(it.version, it.number?.let { n -> "n. $n" }).joinToString(" · ") }, { it.image }, { QuoteLabel(it.id, catalog::quote) },
+            { it.name }, { listOfNotNull(it.version, it.number?.let { n -> "n. $n" }).joinToString(", ") }, { it.image }, { QuoteLabel(it.id, catalog::quote) },
         ) { blueprint = it }
         chosenName != null -> EditionsScreen(
             chosenName, { catalog.editions(chosenGame.id, chosenName) }, catalog::quote, opening != null, openError, ::back,
@@ -165,10 +168,7 @@ fun <T> Picker(
             }
             loaded == null -> Loading()
             else -> {
-                OutlinedTextField(
-                    query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    label = { Text("Cerca") }, singleLine = true,
-                )
+                SearchField(query, { query = it }, "Cerca", Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp))
                 val words = query.searchable().split(" ").filter { it.isNotBlank() }
                 val shown = remember(loaded, words) {
                     loaded.filter { entry ->
@@ -184,14 +184,13 @@ fun <T> Picker(
                                 .padding(horizontal = 16.dp, vertical = if (image == null) 14.dp else 8.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            if (image != null) CardImage(image(entry), Modifier.width(44.dp))
+                            if (image != null) CardImage(image(entry), Modifier.width(48.dp))
                             Column {
-                                Text(label(entry))
+                                Text(label(entry), style = MaterialTheme.typography.titleSmall)
                                 detail(entry).takeIf { it.isNotBlank() }?.let { Muted(it) }
                                 footer(entry)
                             }
                         }
-                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     }
                 }
             }
@@ -207,58 +206,73 @@ fun languageName(code: String): String {
 }
 
 @Composable
-fun OptionsScreen(blueprint: Blueprint, expansion: Expansion, onBack: () -> Unit, onAdd: (Watch) -> Unit) =
-    Page(blueprint.name, onBack) { padding ->
-        var language by remember { mutableStateOf(blueprint.languages.firstOrNull { it == "it" }) }
-        var zeroOnly by remember { mutableStateOf(true) }
-        var condition by remember { mutableStateOf("Near Mint".takeIf { blueprint.hasCondition }) }
-        var foil by remember { mutableStateOf(if (blueprint.hasFoil) Foil.NONE else Foil.ANY) }
-        var threshold by remember { mutableIntStateOf(5) }
-        Column(
-            Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                CardImage(blueprint.image?.let(::largeImage), Modifier.width(110.dp))
-                Column {
-                    Text(expansion.name, style = MaterialTheme.typography.titleMedium)
-                    Muted(listOfNotNull(blueprint.version, blueprint.number?.let { "n. $it" }).joinToString(" · "))
+fun OptionsScreen(blueprint: Blueprint, expansion: Expansion, onBack: () -> Unit, onAdd: (Watch) -> Unit) {
+    var language by remember { mutableStateOf(blueprint.languages.firstOrNull { it == "it" }) }
+    var zeroOnly by remember { mutableStateOf(true) }
+    var condition by remember { mutableStateOf("Near Mint".takeIf { blueprint.hasCondition }) }
+    var foil by remember { mutableStateOf(if (blueprint.hasFoil) Foil.NONE else Foil.ANY) }
+    var threshold by remember { mutableIntStateOf(5) }
+    val name = listOfNotNull(blueprint.name, blueprint.version?.let { "($it)" }).joinToString(" ")
+    Page(
+        "Cosa vuoi seguire", onBack,
+        bottomBar = {
+            BottomAction("Segui questa carta") {
+                onAdd(
+                    Watch(
+                        blueprintId = blueprint.id, name = name, expansion = expansion.name, language = language,
+                        zeroOnly = zeroOnly, minCondition = condition, foil = foil, apiFoil = blueprint.apiFoil,
+                        thresholdPercent = threshold, image = blueprint.image.orEmpty(),
+                    ),
+                )
+            }
+        },
+    ) { padding ->
+        Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
+            CardHeader(blueprint.image, blueprint.name) {
+                Text(name, color = Mat.ink, style = MaterialTheme.typography.headlineMedium)
+                Text(expansion.name, color = Mat.muted)
+                blueprint.number?.let { Text("n. $it", color = Mat.muted) }
+            }
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().toggleable(zeroOnly, role = Role.Switch) { zeroOnly = it },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Solo CT Zero", style = MaterialTheme.typography.titleSmall)
+                        Muted("Considera solo i venditori CardTrader Zero")
+                    }
+                    Switch(zeroOnly, null)
                 }
-            }
-            if (blueprint.languages.isNotEmpty()) {
-                Choice("Lingua", listOf(null) + blueprint.languages, language, { it?.let(::languageName) ?: "Qualsiasi" }) { language = it }
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Solo CT Zero", style = MaterialTheme.typography.titleSmall)
-                    Muted("Considera solo i venditori CardTrader Zero")
+                if (blueprint.languages.isNotEmpty()) {
+                    Choice("Lingua", listOf(null) + blueprint.languages, language, { it?.let(::languageName) ?: "Qualsiasi" }) { language = it }
                 }
-                Switch(zeroOnly, { zeroOnly = it })
+                if (blueprint.hasCondition) Choice("Condizione minima", listOf(null) + CONDITIONS, condition, { it ?: "Qualsiasi" }) { condition = it }
+                if (blueprint.hasFoil) Choice("Foil", Foil.entries, foil, { it.label }) { foil = it }
+                Choice("Avvisami se cambia almeno del", THRESHOLDS, threshold, { "$it%" }) { threshold = it }
             }
-            if (blueprint.hasCondition) Choice("Condizione minima", listOf(null) + CONDITIONS, condition, { it ?: "Qualsiasi" }) { condition = it }
-            if (blueprint.hasFoil) Choice("Foil", Foil.entries, foil, { it.label }) { foil = it }
-            Choice("Avvisami se cambia almeno del", THRESHOLDS, threshold, { "$it%" }) { threshold = it }
-            Button(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    onAdd(
-                        Watch(
-                            blueprintId = blueprint.id,
-                            name = listOfNotNull(blueprint.name, blueprint.version?.let { "($it)" }).joinToString(" "),
-                            expansion = expansion.name, language = language, zeroOnly = zeroOnly,
-                            minCondition = condition, foil = foil, apiFoil = blueprint.apiFoil, thresholdPercent = threshold,
-                        ),
-                    )
-                },
-            ) { Text("Segui questa carta") }
         }
     }
+}
+
+/** Una carta grande sul tappetino, con le sue informazioni accanto. */
+@Composable
+fun CardHeader(image: String?, name: String, content: @Composable ColumnScope.() -> Unit) = Row(
+    Modifier.fillMaxWidth().background(Mat.felt).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
+    horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    CardImage(image?.let(::largeImage), Modifier.width(132.dp), name)
+    Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp), content = content)
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun <T> Choice(title: String, options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) = Column {
     Text(title, style = MaterialTheme.typography.titleSmall)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { FilterChip(it == selected, { onSelect(it) }, { Text(label(it)) }) }
+    // 40 dp invece di 48: le righe restano toccabili e le scelte stanno in una schermata.
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 40.dp) {
+        FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { FilterChip(it == selected, { onSelect(it) }, { Text(label(it)) }) }
+        }
     }
 }

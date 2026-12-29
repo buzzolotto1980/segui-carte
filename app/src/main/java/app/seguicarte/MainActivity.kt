@@ -7,7 +7,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
+import android.graphics.Color
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -34,7 +36,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // L'intestazione è scura in entrambi i temi: icone di stato sempre chiare.
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
         if (savedInstanceState == null) requestedWatch = intent.getLongExtra(EXTRA_WATCH, 0)
         setContent { AppTheme { SeguiCarte(requestedWatch) { requestedWatch = 0 } } }
     }
@@ -81,6 +84,14 @@ private fun SeguiCarte(requestedWatch: Long, onRequestHandled: () -> Unit) {
         if (requestedWatch != 0L) {
             screen = Screen.Detail(requestedWatch)
             onRequestHandled()
+        }
+    }
+    // Le carte aggiunte prima della versione 1.3 non hanno l'immagine: si recupera una volta sola.
+    val withoutImage = views.orEmpty().filter { it.watch.image == null }.map { it.watch.id to it.watch.blueprintId }
+    LaunchedEffect(token, withoutImage.isEmpty()) {
+        val api = CardTraderApi(token ?: return@LaunchedEffect)
+        withContext(Dispatchers.IO) {
+            for ((id, blueprintId) in withoutImage) failure { store.setImage(id, api.image(blueprintId)) }
         }
     }
     AskForNotifications(enabled = token != null)

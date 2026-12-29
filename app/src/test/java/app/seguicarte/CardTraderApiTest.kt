@@ -49,6 +49,14 @@ class CardTraderApiTest {
         assertTrue(api.offers(watch()).single().zero)
     }
 
+    @Test fun `immagine di una carta gia seguita`() {
+        respond(200, """{"id":10,"image":{"url":"/uploads/a.jpg","preview":{"url":"/uploads/preview_a.jpg"}}}""")
+        respond(200, """{"id":10,"image":{"url":"/assets/x.png","preview":{"url":"/assets/fallbacks/x.png"}}}""")
+        assertEquals("https://cardtrader.com/uploads/preview_a.jpg", api.image(10))
+        assertEquals("", api.image(10))
+        assertEquals("/blueprints/10", server.takeRequest().path)
+    }
+
     @Test fun `nomi delle lingue`() =
         assertEquals(listOf("Giapponese", "Coreano", "Italiano"), listOf("jp", "kr", "it").map(::languageName))
 

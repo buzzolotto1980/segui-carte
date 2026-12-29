@@ -1,6 +1,7 @@
 package app.seguicarte
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -70,5 +71,27 @@ class PriceCheckerTest {
         assertTrue(checker.check().isEmpty())
         assertTrue(store.watches().isEmpty())
         assertTrue(store.history(id).isEmpty())
+    }
+
+    @Test fun `aggiornare dalla versione 1_2 conserva la lista`() {
+        val file = context.getDatabasePath("old.db").apply { parentFile!!.mkdirs() }
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            db.execSQL("""CREATE TABLE watch (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, blueprint_id INTEGER NOT NULL, name TEXT NOT NULL,
+                expansion TEXT NOT NULL, language TEXT, zero_only INTEGER NOT NULL, min_condition TEXT,
+                foil TEXT NOT NULL, api_foil INTEGER NOT NULL, threshold INTEGER NOT NULL,
+                price_cents INTEGER, price_currency TEXT, base_cents INTEGER, base_currency TEXT, checked_at INTEGER)""")
+            db.execSQL("CREATE TABLE history (watch_id INTEGER NOT NULL REFERENCES watch(id) ON DELETE CASCADE, at INTEGER NOT NULL, cents INTEGER, currency TEXT)")
+            db.execSQL("INSERT INTO watch VALUES (3, 10, 'Drago', 'Set', 'it', 1, NULL, 'ANY', 0, 5, 400, 'EUR', 500, 'EUR', 9)")
+            db.execSQL("INSERT INTO history VALUES (3, 9, 400, 'EUR')")
+            db.version = 1
+        }
+        Store.open(context, "old.db").use { old ->
+            val watch = old.watches().single()
+            assertEquals(listOf("Drago", eur(400), eur(500), null), listOf(watch.name, watch.price, watch.base, watch.image))
+            assertEquals(1, old.history(3).size)
+            old.setImage(3, "x")
+            assertEquals("x", old.watch(3)!!.image)
+        }
     }
 }

@@ -48,6 +48,11 @@ class CardTraderApi(
         get("/blueprints/export", "expansion_id" to "$expansionId").asList("array").objects().map(::blueprint)
             .sortedBy { it.name.lowercase() }
 
+    /** Anteprima di una carta, o vuoto se non ha foto. */
+    fun image(blueprintId: Long): String = (get("/blueprints/$blueprintId") as? JSONObject)
+        ?.optJSONObject("image")?.optJSONObject("preview")?.text("url")
+        ?.takeIf { it.startsWith("/uploads/") }?.let { "https://cardtrader.com$it" }.orEmpty()
+
     fun offers(watch: Watch): List<Offer> = offers(
         watch.blueprintId,
         buildList {

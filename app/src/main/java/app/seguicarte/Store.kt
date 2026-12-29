@@ -32,7 +32,7 @@ class Settings(context: Context) {
 }
 
 class Store private constructor(context: Context, name: String?) :
-    SQLiteOpenHelper(context, name, null, 1) {
+    SQLiteOpenHelper(context, name, null, 2) {
 
     private val _version = MutableStateFlow(0)
 
@@ -49,7 +49,7 @@ class Store private constructor(context: Context, name: String?) :
                 expansion TEXT NOT NULL, language TEXT, zero_only INTEGER NOT NULL, min_condition TEXT,
                 foil TEXT NOT NULL, api_foil INTEGER NOT NULL, threshold INTEGER NOT NULL,
                 price_cents INTEGER, price_currency TEXT, base_cents INTEGER, base_currency TEXT,
-                checked_at INTEGER)""",
+                checked_at INTEGER, image TEXT)""",
         )
         db.execSQL(
             """CREATE TABLE history (
@@ -59,7 +59,9 @@ class Store private constructor(context: Context, name: String?) :
         db.execSQL("CREATE INDEX history_watch ON history(watch_id, at)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) db.execSQL("ALTER TABLE watch ADD COLUMN image TEXT")
+    }
 
     fun add(watch: Watch): Long = writableDatabase.insertOrThrow(
         "watch", null,
@@ -73,11 +75,17 @@ class Store private constructor(context: Context, name: String?) :
             put("foil", watch.foil.name)
             put("api_foil", if (watch.apiFoil) 1 else 0)
             put("threshold", watch.thresholdPercent)
+            put("image", watch.image)
         },
     ).also { touch() }
 
     fun remove(id: Long) {
         writableDatabase.delete("watch", "id = ?", arrayOf("$id"))
+        touch()
+    }
+
+    fun setImage(id: Long, image: String) {
+        writableDatabase.update("watch", ContentValues().apply { put("image", image) }, "id = ?", arrayOf("$id"))
         touch()
     }
 
@@ -155,6 +163,7 @@ class Store private constructor(context: Context, name: String?) :
         price = c.price("price_cents", "price_currency"),
         base = c.price("base_cents", "base_currency"),
         checkedAt = c.getColumnIndexOrThrow("checked_at").let { if (c.isNull(it)) null else c.getLong(it) },
+        image = c.getString(c.getColumnIndexOrThrow("image")),
     )
 
     private fun Cursor.price(cents: String, currency: String): Price? {
@@ -170,6 +179,8 @@ class Store private constructor(context: Context, name: String?) :
         fun get(context: Context): Store = instance ?: synchronized(this) {
             instance ?: Store(context.applicationContext, "watches.db").also { instance = it }
         }
+
+        fun open(context: Context, name: String) = Store(context, name)
 
         fun inMemory(context: Context) = Store(context, null)
     }

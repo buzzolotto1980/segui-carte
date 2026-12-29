@@ -69,7 +69,7 @@ class ScreensTest {
     private fun home(name: String) {
         var selected = 0L
         show { HomeScreen(views, true, "14:05", null, false, {}, {}, {}, { selected = it }) }
-        rule.onNodeWithText("5 carte   ▲ 1 salita   ▼ 2 scese").assertExists()
+        rule.onNodeWithText("▲ 1 salita   ▼ 2 scese").assertExists()
         rule.onNodeWithText("non disponibile").assertExists()
         save(name)
         rule.onNodeWithText("Sentinella di Vetro").performClick()
@@ -134,7 +134,7 @@ class ScreensTest {
         }
         pick("Magic")
         assertEquals(Game(1, "Magic"), lastGame)
-        pick("Per edizione")
+        pick("Sfoglia per edizione")
         rule.waitUntil(10_000) { rule.onAllNodes(hasText("Prima Edizione")).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Altro gioco").assertDoesNotExist()
         pick("Prima Edizione")
@@ -146,11 +146,11 @@ class ScreensTest {
         save("opzioni")
         rule.onNodeWithText("Inglese").performClick()
         rule.onNodeWithText("Solo foil").performScrollTo().performClick()
-        rule.onNodeWithText("Segui questa carta").performScrollTo().performClick()
+        rule.onNodeWithText("Segui questa carta").performClick()
         assertEquals(
             Watch(
                 blueprintId = 10, name = "Drago Élite", expansion = "Prima Edizione", language = "en", zeroOnly = true,
-                minCondition = "Near Mint", foil = Foil.ONLY, apiFoil = true, thresholdPercent = 5,
+                minCondition = "Near Mint", foil = Foil.ONLY, apiFoil = true, thresholdPercent = 5, image = "",
             ),
             added.single(),
         )
@@ -211,7 +211,7 @@ class ScreensTest {
         await("Segui questa carta")
         Thread.sleep(300)
         save("opzioni-immagine")
-        rule.onNodeWithText("Segui questa carta").performScrollTo().performClick()
+        rule.onNodeWithText("Segui questa carta").performClick()
         assertEquals(listOf(2L, "Drago Élite", "Edizione 2", "it"), added.single().let { listOf(it.blueprintId, it.name, it.expansion, it.language) })
         server.shutdown()
     }
